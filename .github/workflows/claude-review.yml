@@ -1,0 +1,120 @@
+name: Claude Code Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# One review per PR at a time. A new push cancels the review still running on
+# the previous commit, so quota is not spent commenting on outdated code.
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: review
+    # Bot-authored PRs and drafts are skipped rather than failed; `ready_for_review`
+    # above triggers the review once the author marks the PR ready.
+    # Fork PRs cannot read repository secrets, so review those by hand.
+    if: ${{ !endsWith(github.actor, '[bot]') && !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    # A stuck review is cancelled after 30 minutes instead of running to
+    # GitHub's 6-hour job limit on subscription quota.
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 1
+
+      # Draws on the Claude subscription. Swap to `anthropic_api_key` with an
+      # ANTHROPIC_API_KEY secret to bill an API account instead — pass exactly
+      # one of the two; passing both only earns a warning for whichever secret
+      # does not exist.
+      #
+      # Requires the repository secret CLAUDE_CODE_OAUTH_TOKEN.
+      - uses: anthropics/claude-code-action@f27be6b65a4652f08a2ba3cff79114829b588967 # v1.0.252
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Keep one summary comment per PR instead of a new one per push.
+          use_sticky_comment: true
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Review this pull request. Reply in Traditional Chinese (Taiwan).
+            This is dsh-learning-tutor: a DeepSeek Harness (DSH) plugin bundle
+            that adds a learning-tutor agent preset (guided explanations, web
+            search, and Markdown notes reviewed by a subagent before saving).
+
+            Repository map:
+            - index.js            Host half: get_current_time, find_note,
+                                  save_note, review_note. Root resolution:
+                                  ctx.get('notebook')?.rootDir() -> config.notesDir
+                                  -> session workspace. save_note must stay atomic
+                                  (tmp + rename) and normalize BOM, CRLF, H1 and a
+                                  single trailing newline.
+            - cordis.patch.yml    Two presets: `learning-tutor` (persona + tools)
+                                  and `learning-tutor-reviewer` (persona + this
+                                  bundle with `reviewer: true`, which calls
+                                  ctx.tools.restrict({ allow: [] })).
+            - tools/check-tools.mjs  Pure-Node fake-context tests. They must cover
+                                  save/find/fallback, all review verdicts, and
+                                  reviewer restriction.
+            - tools/verify-bundle.mjs  Manifest, patch, locale and icon checks.
+            - tools/release.mjs  Asserts tag == v<package.json version> and runs
+                                  verify-bundle + check-tools.
+            - docs/E2E.md       Live verification after a DSH restart.
+            - BRANCHING.md      main/release fast-forward only; dev receives PRs.
+
+            Review these first:
+            - review_note: `prompt` must be ContentBlock[] (an array), not a
+              string; maxDepth and exec.signal must be forwarded; the deadline
+              covers start and result; a non-`completed` stopReason, a missing
+              structured result, or empty mdIssues/userQuestions while flagged
+              must become `unavailable`; no unhandled rejection after timeout.
+            - Tool schemas: parameters are raw JSON Schema (not the defineTool
+              DSL); output enums/arrays must be valid; every required output
+              field is returned on every path.
+            - save_note: folder/title sanitization and traversal rejection,
+              1 MiB cap, atomic write with cleanup, version +0.1 and revision
+              history.
+            - Root resolution: no hard dependency on the notebook plugin;
+              workspace fallback works; the tool reports `source`.
+            - Reviewer preset: global tools are restricted away; the reviewer
+              cannot write; structured_output remains available.
+            - Prompt injection: question/draft/sources stay delimited as data.
+            - CI and release: flag any change that weakens a gate (removed
+              checks, continue-on-error, skipped release job, tag/version
+              mismatch).
+
+            Review process (re-reviews after a new push):
+            1. Run `gh pr view --comments` first to read existing comments.
+            2. If an earlier review of yours exists, check which findings the
+               new commits fixed. Do not repeat feedback on fixed code and do
+               not re-post inline comments that are still open.
+            3. Update your previous top-level review comment instead of adding
+               a new one (`gh pr comment --edit-last`); say in it which earlier
+               findings are now resolved and which are still open.
+
+            Note: The PR branch is already checked out in the current working
+            directory.
+
+            Use `gh pr comment` for top-level feedback.
+            Use `mcp__github_inline_comment__create_inline_comment` (with
+            `confirmed: true`) to highlight specific code issues.
+            Only post GitHub comments - don't submit review text as messages.
+          # `--model` pins the reviewer to Opus.
+          claude_args: |
+            --model claude-opus-5-5
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
+
+      # The action reports only `is_error: true` and swallows the reason. Print
+      # the full result when something fails, otherwise diagnosing an auth or
+      # quota problem is guesswork.
+      - name: Show the raw result when the review fails
+        if: failure()
+        run: cat "$RUNNER_TEMP/claude-execution-output.json" || echo 'no output file'
