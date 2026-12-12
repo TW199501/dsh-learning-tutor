@@ -89,7 +89,8 @@ git switch main && git merge --ff-only origin/main && git merge --ff-only origin
 
 建議在 GitHub 設定分支保護規則（Branch Protection Rules 或 Ruleset）：
 
-* **`main` 與 `release`**：禁止 force push、禁止刪除、只允許維護者 push。**不要**設「必須經過 Pull Request」：這兩條分支是在本機 `merge --ff-only` 後直接 push 的，GitHub 的 PR 合併會產生新提交或新 SHA，無法快轉。
+* **`main` 與 `release`**：禁止 force push、禁止刪除、admin 也套用。**不要**設「必須經過 Pull Request」：這兩條分支是在本機 `merge --ff-only` 後直接 push 的，GitHub 的 PR 合併會產生新提交或新 SHA，無法快轉。
+  * 本 repo 是 user-owned，GitHub **不支援**「只允許維護者 push」的使用者／團隊限制（API 會回 `422 Only organization repositories can have users and team restrictions`）；push 權限靠 repo 權限管理（只有維護者有 write），不要依賴 branch protection 的 restrictions。
 * **`dev`**：禁止 force push、禁止刪除；開發分支一律經 PR 合併，用 merge commit，維護者保留直接 push 權限，給 hotfix 發佈後的 `release` → `dev` 合回使用。
 
 ## 禁止事項
