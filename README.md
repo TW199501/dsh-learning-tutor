@@ -136,6 +136,8 @@ node tools/check-tools.mjs
 
 ### 重啟 DSH 後的人工驗證清單
 
+完整步驟與排查見 [docs/E2E.md](docs/E2E.md)。
+
 `tools/check-tools.mjs` 只能驗證 Host 工具層（純 Node）；以下項目需要**重啟 DSH、開新會話選「學習問答小老師」**後實際跑一次：
 
 1. **`review_note` 能 spawn 審查員並回傳 verdict**：問一題（例如「分數除法為什麼要乘以倒數」），講完選「懂了，幫我整理成筆記」。觀察是否出現一次 `review_note` 呼叫、審查員 preset 是 `learning-tutor-reviewer`，並依 `pass`／`fix-format`／`needs-user` 分流：格式錯 → 靜默修正後存檔；事實/不清楚 → 白話提問、不存檔；超過 3 輪 → 停止並附草稿。
