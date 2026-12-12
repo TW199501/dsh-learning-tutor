@@ -1,0 +1,34 @@
+{
+  "name": "dsh-learning-tutor",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Adds a Learning tutor agent preset that answers student questions with web search, reads the current time, and saves reviewed Markdown notes into the Notebook root or the workspace.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TW199501/dsh-learning-tutor.git"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "scripts": {
+    "verify": "node tools/verify-bundle.mjs",
+    "check": "node tools/verify-bundle.mjs && node tools/check-tools.mjs",
+    "release": "node tools/release.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

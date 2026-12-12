@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Learning tutor",
+    "description": "Adds a Learning tutor agent preset for students from elementary school through university. It answers with guided explanations, searches the web when facts need checking, and saves each understood topic as a Markdown note in the Notebook root or the workspace."
+  }
+}
