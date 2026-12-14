@@ -57,4 +57,4 @@ jobs:
       - name: Trigger plugin index rebuild
         env:
           GH_TOKEN: ${{ secrets.INDEX_DISPATCH_TOKEN }}
-        run: gh api repos/TW199501/dsh-plugin-index/dispatches -f event_type=plugin-updated
+        run: gh api repos/TW199501/dsh-plugin-index/actions/workflows/rebuild.yml/dispatches -f ref=main
