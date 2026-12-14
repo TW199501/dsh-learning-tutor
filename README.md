@@ -4,7 +4,7 @@
 
 - 套件名稱：`dsh-learning-tutor`。
 - 隨附三個工具：`get_current_time`（本機時間）、`find_note`（找舊筆記）、`save_note`（存筆記，含格式自檢與版本管理）。
-- 搭配 DSH 內建的 `web_search`／`web_fetch`、`ask_user_question`（選項按鈕）與 `subagent`（存檔前跑審查員）。
+- 搭配 DSH 內建的 `web_search`／`web_fetch`、`ask_user_question`（選項按鈕）與 `review_note`（存檔前審查）。
 - 筆記是純 Markdown，存在筆記本根目錄的 `學習問答/`；未偵測到 Notebook 時退回 `notesDir`，再退回目前工作區。
 - 存檔前先由子代理審查：格式問題靜默修正；事實或清楚度不足才主動告知學生。
 - 沒有相依套件、沒有建置步驟、沒有安裝腳本；工具只能在選用本預設的會話中看到。
@@ -49,7 +49,7 @@ dsh plugin --profile desktop add ./dsh-learning-tutor-1.1.0.tgz
    - **觀念題**依「一句話答案 → 白話理解 → 為什麼要這樣做 → 常見錯誤 → 小練習」回答。
    - **題目**（作業、考題、有數字或條件的計算題）先拆解題目結構：題目在問什麼、已知條件、要求的未知量、會用到的觀念、容易誤解的地方；再講解題計畫、逐步解與驗算。不會直接跳答案，也不會只寫「依題意」。
 3. 講完後會用按鈕問「你懂了嗎？」：
-   - **懂了，幫我整理成筆記** → 先取得目前時間、整理草稿，再用 `subagent` 跑一次「筆記審查員」；通過才存檔。格式問題會自動修正、不打擾你；事實或說明不清楚時才會請你補充。
+   - **懂了，幫我整理成筆記** → 先取得目前時間、整理草稿，呼叫 `review_note` 跑一次審查；通過才存檔。格式問題會自動修正、不打擾你；事實或說明不清楚時才會請你補充。
    - **還不是很懂** → 換比喻或拆步驟重講；連續三次改成一問一答。
    - **其他** → 依輸入內容回應；若是新問題就重新開始一輪。
 4. 想找舊筆記：直接問「我之前的分數除法筆記」，它會用 `find_note` 找出來，必要時合併更新。
@@ -113,12 +113,12 @@ review:
 | 路徑 | 說明 |
 |---|---|
 | `index.js` | Host 半：`get_current_time`、`find_note`、`save_note`、`review_note`；根目錄解析（Notebook 服務 → `notesDir` → 工作區）、檔名 sanitize、版本／修訂紀錄、原子寫入與審查整合 |
-| `cordis.patch.yml` | bundle 層：插入 `learning-tutor` 智能體預設（persona＋工具）與 `learning-tutor-reviewer` 內部審查預設 |
+| `cordis.patch.yml` | bundle 層：插入 `learning-tutor` 智能體預設（persona＋工具＋`review_note`） |
 | `locale/*.json` | 外掛管理頁的顯示文字（`en`、`zh`、`zh-TW`） |
 | `icon.svg` | 外掛清單圖示 |
 | `BRANCHING.md` | 分支規範（第 3 種：自有專案） |
 | `tools/verify-bundle.mjs` | manifest、bundle、locale、icon 的靜態檢查 |
-| `tools/check-tools.mjs` | Host 工具行為檢查：存檔正規化、版本、根目錄 fallback、四種 verdict、reviewer 工具隔離 |
+| `tools/check-tools.mjs` | Host 工具行為檢查：存檔正規化、版本、根目錄 fallback、四種 verdict、子代理工具隔離 |
 | `tools/release.mjs` | 版本／tag 檢查與建立 |
 | `.github/workflows/check.yml` | CI：語法、bundle、工具行為、icon、tag 對應 |
 
@@ -130,7 +130,7 @@ node tools/verify-bundle.mjs
 node tools/check-tools.mjs
 ```
 
-`tools/check-tools.mjs` 是純 Node、無網路的檢查，會用暫存目錄與假 ctx 驗證：存檔的 H1／版本／修訂紀錄／單一換行、`find_note` 版本與工作區 fallback、`review_note` 的 pass／fix-format／needs-user／unavailable、reviewer preset 的 `allow: []` 隔離。
+`tools/check-tools.mjs` 是純 Node、無網路的檢查，會用暫存目錄與假 ctx 驗證：存檔的 H1／版本／修訂紀錄／單一換行、`find_note` 版本與工作區 fallback、`review_note` 的 pass／fix-format／needs-user／unavailable，以及子代理的 `when` 工具隔離。
 
 修改後若是 link 安裝，改檔即生效；但工具程式碼在 Host 端，請開新會話或重啟 DSH 讓新的模組世代生效。
 
@@ -140,7 +140,7 @@ node tools/check-tools.mjs
 
 `tools/check-tools.mjs` 只能驗證 Host 工具層（純 Node）；以下項目需要**重啟 DSH、開新會話選「學習問答小老師」**後實際跑一次：
 
-1. **`review_note` 能 spawn 審查員並回傳 verdict**：問一題（例如「分數除法為什麼要乘以倒數」），講完選「懂了，幫我整理成筆記」。觀察是否出現一次 `review_note` 呼叫、審查員 preset 是 `learning-tutor-reviewer`，並依 `pass`／`fix-format`／`needs-user` 分流：格式錯 → 靜默修正後存檔；事實/不清楚 → 白話提問、不存檔；超過 3 輪 → 停止並附草稿。
+1. **`review_note` 能 spawn 審查子代理並回傳 verdict**：問一題（例如「分數除法為什麼要乘以倒數」），講完選「懂了，幫我整理成筆記」。觀察是否出現一次 `review_note` 呼叫（子代理使用同一個 `learning-tutor` preset，但看不到小老師的四個工具），並依 `pass`／`fix-format`／`needs-user` 分流：格式錯 → 靜默修正後存檔；事實/不清楚 → 白話提問、不存檔；超過 3 輪 → 停止並附草稿。
 2. **`rootDir` 偵測（Notebook 服務）**：安裝並啟用 dsh-notebook，在「儲存設定 → 本地」把根目錄設為自訂資料夾；存一筆後確認 `save_note` 回傳 `source=notebook`、檔案落在該資料夾的 `學習問答/`，且 Notebook 頁約 2 秒內出現。再停用 dsh-notebook → 存一筆應回傳 `source=notesDir`（若設了）或 `source=workspace`，且回覆說明「未偵測到 Notebook 外掛…」。
 3. **`review.mode: off` 的實際行為**：在 profile patch 把 `learning-tutor-tools` 的 `review.mode` 改成 `off` 並重啟；存筆記時 `find_note` 應回傳 `review.mode=off`，小老師跳過子代理審查、直接 `save_note`（仍做格式自檢）。
 4. **同名筆記版本＋修訂紀錄（真實目錄）**：對同一標題存兩次，第二次應為 `v1.1`、修訂紀錄最上面新增一行、舊重點保留、檔尾單一換行。

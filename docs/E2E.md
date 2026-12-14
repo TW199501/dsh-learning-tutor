@@ -34,7 +34,7 @@
 | 現象 | 可能原因 | 檢查 |
 |---|---|---|
 | 存檔訊息說「工作區」 | `notebook` 服務沒載入 | 確認 `include:notebook` 是 active；必要時再重啟 |
-| `review_note` 回 `unavailable` | 審查員 spawn 失敗 | 檢查 `subagents` 服務、`learning-tutor-reviewer` preset |
+| `review_note` 回 `unavailable` | 審查子代理 spawn 失敗 | 檢查 `subagents` 服務 |
 | 版本沒 +0.1 | `find_note` 沒找到舊檔 | 確認標題／資料夾一致、root 正確 |
 | Notebook 看不到 | 根目錄不同 | 設定 → 儲存設定 → 本地，確認目錄 |
 
