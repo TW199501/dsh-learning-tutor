@@ -1,7 +1,7 @@
 /**
  * Behaviour checks for the Host tools, with fake services: no DSH runtime is
  * needed. Covers note normalization/versioning, root resolution and fallback,
- * the four review verdicts, and reviewer tool restriction.
+ * the four review verdicts, and subagent tool gating.
  *
  *   node tools/check-tools.mjs
  */
@@ -30,6 +30,7 @@ const signal = () => new AbortController().signal
 let reviewValue = { mdOk: true, factsOk: true, clarityOk: true, mdIssues: [], userQuestions: [], unverified: [] }
 let captured = null
 const subagents = {
+  rootOf: (agent) => agent.root ?? agent,
   resolveMaxDepth: () => 2,
   startActivation: async (spec) => {
     captured = spec
@@ -39,10 +40,12 @@ const subagents = {
 
 function fakeCtx({ notebook = true, subagent = true } = {}) {
   const tools = new Map()
+  const options = new Map()
   return {
     tools: {
-      register: (definition) => {
+      register: (definition, registrationOptions) => {
         tools.set(definition.name, definition)
+        options.set(definition.name, registrationOptions)
         return () => {}
       },
       restrict: () => () => {},
@@ -54,6 +57,7 @@ function fakeCtx({ notebook = true, subagent = true } = {}) {
       return undefined
     },
     toolsMap: tools,
+    optionsMap: options,
   }
 }
 
@@ -101,7 +105,7 @@ await test('review_note passes a valid review to the reviewer preset', async () 
     { agent: {}, signal: signal() },
   )
   assert.equal(result.verdict, 'pass')
-  assert.equal(captured.agentPreset, 'learning-tutor-reviewer')
+  assert.equal(captured.agentPreset, 'learning-tutor')
   assert.equal(captured.delivery, 'caller')
   assert.equal(captured.maxDepth, 2)
   assert.ok(Array.isArray(captured.prompt) && captured.prompt[0].type === 'text', 'prompt is ContentBlock[]')
@@ -127,24 +131,17 @@ await test('review_note reports unavailable without a usable reviewer', async ()
   assert.equal((await emptyFlags.toolsMap.get('review_note').execute({ question: 'q', draft: '# d\n', sources: '無' }, { agent: {}, signal: signal() })).verdict, 'unavailable')
 })
 
-await test('reviewer mode restricts global tools and registers none', async () => {
-  let restricted = null
-  const registered = new Map()
-  apply({
-    tools: {
-      register: (definition) => {
-        registered.set(definition.name, definition)
-        return () => {}
-      },
-      restrict: (filter) => {
-        restricted = filter
-        return () => {}
-      },
-    },
-    get: () => undefined,
-  }, { reviewer: true })
-  assert.deepEqual(restricted, { allow: [] })
-  assert.equal(registered.size, 0)
+await test('subagent gating hides tutor tools for children', async () => {
+  const ctx = fakeCtx()
+  apply(ctx, { notesDir: '', review: { timeoutMs: 3000 } })
+  const parent = {}
+  const child = { root: parent }
+  for (const name of ['get_current_time', 'find_note', 'save_note', 'review_note']) {
+    const options = ctx.optionsMap.get(name)
+    assert.ok(options && typeof options.when === 'function', `${name} has when`)
+    assert.equal(options.when({ agent: parent }), true, `${name} parent`)
+    assert.equal(options.when({ agent: child }), false, `${name} child`)
+  }
 })
 
 await rm(wsRoot, { recursive: true, force: true })

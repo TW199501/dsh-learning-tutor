@@ -9,7 +9,7 @@
 | 類型 | 第 3 種：自有專案（沒有上游） |
 | 本 repo（`origin`） | `TW199501/dsh-learning-tutor` |
 | 部署位置 | 無部署環境；使用者以 `dsh plugin add` 直接安裝（開發機以本機目錄 link 安裝，改檔即生效） |
-| 版本與 tag | 版本號是外掛自身的語意化版本（目前 `1.0.3`）；tag 為 `v<版本>`，由 `tools/release.mjs` 建立 |
+| 版本與 tag | 版本號是外掛自身的語意化版本（目前 `1.0.4`）；tag 為 `v<版本>`，由 `tools/release.mjs` 建立 |
 
 行尾：LF，由 `.gitattributes` 規定。
 
