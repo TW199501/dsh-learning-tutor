@@ -48,3 +48,13 @@ jobs:
 
       - name: Tag matches the packaged version
         run: node tools/release.mjs --check
+
+  notify-index:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger plugin index rebuild
+        env:
+          GH_TOKEN: ${{ secrets.INDEX_DISPATCH_TOKEN }}
+        run: gh api repos/TW199501/dsh-plugin-index/dispatches -f event_type=plugin-updated
